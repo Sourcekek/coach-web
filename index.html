@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.anthropic.com https://api.deepgram.com wss://api.deepgram.com; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coach</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/hud.css">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <strong>Coach</strong>
+  <span class="dim">on the web · build <code id="build">…</code></span>
+  <a href="check.html">Check this browser</a>
+  <span id="devNote" class="dev" hidden></span>
+</header>
+
+<section class="setup" id="setup">
+  <div class="row">
+    <label>Deepgram key <input id="dgKey" type="password" autocomplete="off" spellcheck="false" placeholder="paste for this session"></label>
+    <label>Anthropic key <input id="anKey" type="password" autocomplete="off" spellcheck="false" placeholder="paste for this session"></label>
+    <span class="dim">Keys go only to their own service. They stay in this tab's memory unless you choose to remember them.</span>
+  </div>
+  <div class="row" id="vaultRow">
+    <label class="check"><input id="remember" type="checkbox"> remember keys, prep and settings on this device</label>
+    <span id="vaultAsk" hidden>
+      <input id="vaultPass" type="password" autocomplete="off" spellcheck="false" placeholder="passphrase" aria-label="passphrase">
+      <input id="vaultPass2" type="password" autocomplete="off" spellcheck="false" placeholder="the passphrase again" aria-label="the passphrase again">
+      <button id="vaultGo" type="button">Save</button>
+      <button id="vaultForget" type="button" hidden>Forget what's saved</button>
+    </span>
+    <span id="vaultState" class="dim">Off: nothing is saved on this device.</span>
+  </div>
+  <div class="row">
+    <label>Transcription
+      <select id="stt">
+        <option value="deepgram">Deepgram (both sides)</option>
+        <option value="webspeech">Private: Chrome's on-device recognizer (the other side only)</option>
+      </select>
+    </label>
+    <label>The call plays through
+      <select id="where">
+        <option value="speakers">speakers</option>
+        <option value="headphones">headphones</option>
+      </select>
+    </label>
+    <label class="check"><input id="useMic" type="checkbox" checked> my microphone</label>
+    <label>This call is
+      <select id="call">
+        <option value="auto">what the prep says (an interview if it doesn't say)</option>
+        <option value="interview">an interview</option>
+        <option value="meeting">a work meeting</option>
+      </select>
+    </label>
+  </div>
+  <div class="row">
+    <label>Prep <input id="prepFile" type="file" accept=".md,.markdown,.txt,text/plain,text/markdown"></label>
+    <button id="prepForget" type="button" hidden>Forget the prep</button>
+    <span id="prepState" class="dim">No prep loaded: the cues will be generic.</span>
+    <label class="check"><input id="useTerms" type="checkbox" checked> use the prep's key terms for transcription</label>
+    <details id="termsBox" hidden><summary id="termsSummary">key terms</summary><span id="termsList"></span></details>
+  </div>
+  <div class="row">
+    <button id="shareTab" type="button">Listen to a tab…</button>
+    <button id="shareScreen" type="button">Listen to the screen and system audio…</button>
+    <button id="listenRoom" type="button" title="For a phone on the table or a speakerphone: one microphone hears everyone, and Deepgram tells the voices apart. Tap &quot;That was me&quot; after one of your own lines.">Listen in the room…</button>
+    <span id="shareNote" class="dim" hidden>This browser can't listen to another tab or the screen: listen in the room instead.</span>
+    <button id="replayFiles" type="button">Replay recordings…</button>
+    <span id="replayPick" class="replayPick" hidden>
+      <label>the other side <input id="replayOther" type="file" accept="audio/*"></label>
+      <label>me <input id="replayMe" type="file" accept="audio/*"></label>
+      <button id="replayGo" type="button">Start the replay</button>
+    </span>
+    <span id="samplePick" hidden>
+      <label>sample <select id="sampleSet"><option value="interview">mock interview</option><option value="meeting">mock meeting</option></select></label>
+      <label class="check"><input id="sampleRoom" type="checkbox"> as one room microphone</label>
+      <button id="sampleGo" type="button">Replay sample</button>
+    </span>
+  </div>
+  <div class="row">
+    <button id="pauseBtn" type="button" disabled>Pause</button>
+    <button id="stopBtn" type="button" disabled>Stop</button>
+    <button id="hudBtn" type="button">Open the HUD on top of other windows</button>
+    <span id="state" class="dim">Not listening.</span>
+  </div>
+</section>
+
+<section id="hudHost" class="hudHost" aria-label="Cues"></section>
+
+<footer class="foot dim">
+  Coach records nothing and keeps no transcript. Audio goes from this browser straight to Deepgram, text to Anthropic.
+  On a company computer, use it only with IT's or your manager's OK, and tell the people on the call.
+</footer>
+</body>
+</html>

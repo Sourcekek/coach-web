@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.anthropic.com https://api.deepgram.com wss://api.deepgram.com; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coach · check this browser</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/hud.css">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/check.js"></script>
+</head>
+<body>
+<header class="top">
+  <strong>Coach · check this browser</strong>
+  <a href="./">Back to Coach</a>
+  <span id="devNote" class="dev" hidden></span>
+</header>
+<p class="pad dim">This page only looks. Nothing is sent anywhere unless you click a connection test, and nothing is stored.
+On a company computer, use Coach itself only after IT or your manager says yes; this check page is fine to run first.</p>
+<div class="row pad">
+  <button id="btnTab" type="button">Test sharing a tab with audio…</button>
+  <button id="btnScreen" type="button">Test the screen with system audio…</button>
+  <button id="btnMic" type="button">Test the microphone</button>
+  <button id="btnPip" type="button">Test the always-on-top window</button>
+  <button id="btnSpeechInstall" type="button" hidden>Install Chrome's on-device English (one-time download from Google)</button>
+</div>
+<div class="row pad gap">
+  <label>Deepgram key <input id="dgKey" type="password" autocomplete="off" spellcheck="false"></label>
+  <label>Anthropic key <input id="anKey" type="password" autocomplete="off" spellcheck="false"></label>
+  <button id="btnProviders" type="button">Test the connections</button>
+  <span class="dim">Keys are used once for this test and not kept.</span>
+</div>
+<table class="checks">
+  <thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<p class="pad dim" id="summary"></p>
+</body>
+</html>
