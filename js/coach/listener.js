@@ -57,6 +57,8 @@ export class Listener {
     this.lastSpoke = null; // room mode: the speaker of the latest line sent
     this.mineEnd = -Infinity; // room mode: stream time my latest word ended
     this.frame0 = null; // the pipeline frame that was this connection's first audio
+    this.lastSent = null; // the latest pipeline frame sent
+    this.gaps = []; // [{from, to}]: pipeline frames never sent (auto-pause), oldest first
     this.timed = adapter.needsPcm; // Deepgram's results carry times; Chrome's don't
     this.ch = [0, 1].map(i => ({ i, who: WHO[i], active: false, lineStart: 0, lastVoice: 0, finals: [], interim: null,
                                  pending: null, closedEnd: -1, finalizeAt: null, finalizeAnswered: false, vadAt: 0 }));
@@ -64,11 +66,26 @@ export class Listener {
     this.late = 0; // final words that arrived after their line had closed
   }
 
-  /** Stream time (seconds since this connection's first sample) at the end of pipeline frame f. */
-  st(f) { return (f - (this.frame0 ?? 0) + 1) * FRAME_S; }
+  /** Stream time (seconds of audio the service had been sent) at the end of pipeline frame f. The
+   *  service's own times count only the audio it got, so frames never sent (auto-pause) don't count;
+   *  a frame inside such a gap is placed where the gap began. */
+  st(f) {
+    let skipped = 0;
+    for (const g of this.gaps) {
+      if (f > g.to) skipped += g.to - g.from + 1;
+      else if (f >= g.from) { skipped += f - g.from + 1; break; }
+      else break;
+    }
+    return (f - (this.frame0 ?? 0) + 1 - skipped) * FRAME_S;
+  }
 
-  /** The pipeline sent frame f to the speech service (the first one fixes the time base). */
-  sent(f) { if (this.frame0 === null) this.frame0 = f; }
+  /** The pipeline sent frame f to the speech service (the first one fixes the time base; frames
+   *  skipped since the one before are a gap in the stream). */
+  sent(f) {
+    if (this.frame0 === null) this.frame0 = f;
+    else if (f > this.lastSent + 1) this.gaps.push({ from: this.lastSent + 1, to: f - 1 });
+    this.lastSent = f;
+  }
 
   transcribes(ch) { return this.adapter.channels.includes(ch); }
 

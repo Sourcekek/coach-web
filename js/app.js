@@ -44,9 +44,14 @@ if (MOCK) {
 
 function health(extra = {}) {
   const where = $('where').value;
+  $('askSpeed').disabled = !allDayOn();
+  // "Pause when quiet for" is for Deepgram: the one chosen for the next Start, or the one a call is running on.
+  $('quietPause').disabled = !allDayOn() || ![$('stt').value, session?.opts.stt].includes('deepgram');
+  if (session) session.setAutoPause(quietPauseS(session.opts.stt)); // follows All day, which can follow the kind of call
   bus.emit('health', { call: coach?.call || effectiveCall(writing(), prep), headphones: where === 'headphones', room: !!session?.room, state: session?.running ? 'ok' : 'idle',
                        summary: session?.running ? (session.paused ? 'paused' : `listening · ${session.adapter?.name || ''}`) : 'not listening',
-                       cue: coach?.models?.fast || '–', full: coach?.models?.deep || '–', ...extra });
+                       cue: coach?.models?.fast || '–', full: coach?.models?.deep || '–', allDay: allDayOn(), askSpeed: fullSpeed(),
+                       quietPauseS: quietPauseS(session?.opts.stt), ...extra });
 }
 
 function setState(text) { $('state').textContent = text; }
@@ -71,6 +76,22 @@ for (const [id, provider] of [['dgKey', 'deepgram'], ['anKey', 'anthropic']]) {
 }
 const anthropicKey = () => keyFor('anKey', 'anthropic');
 const writing = () => ({ ...WRITING_DEFAULTS, call: $('call').value });
+/** All day: cues only, and a full answer only when asked for. "auto" follows the kind of call: on
+ *  for a meeting, off for an interview (a full answer with every cue, as before). */
+const allDayOn = () => { const v = $('allDay').value; return v === 'on' || (v === 'auto' && effectiveCall(writing(), prep) === 'meeting'); };
+/** The full answer's speed: with All day on, standard unless fast is chosen; otherwise fast, as before. */
+const fullSpeed = () => (allDayOn() ? $('askSpeed').value : 'fast');
+/** Seconds of quiet before audio stops going to Deepgram until someone speaks: with All day on only
+ *  (an interview keeps today's behaviour), and only for Deepgram, which bills the audio it is sent.
+ *  stt: the speech service it is for: a running call's own (a choice made during a call applies from
+ *  the next Start), or by default the one chosen in the page. */
+const quietPauseS = (stt = $('stt').value) => {
+  if (!allDayOn() || stt !== 'deepgram') return 0;
+  const s = Number($('quietPause').value) || 0;
+  return s && QUIET_TEST_S ? QUIET_TEST_S : s;
+};
+/** The browser tests' short quiet (?mock=1&quiet=seconds, on this Mac only). */
+const QUIET_TEST_S = MOCK ? Number(new URLSearchParams(location.search).get('quiet')) || 0 : 0;
 
 /** The Coach for this call; made again (keeping the transcript) when the kind of call or the prep changes. */
 function ensureCoach({ remake = false } = {}) {
@@ -78,15 +99,17 @@ function ensureCoach({ remake = false } = {}) {
   if (coach && !remake) return coach;
   const w = writing(), call = effectiveCall(w, prep);
   const engine = new AnthropicEngine({ key: anthropicKey, url: endpoints().anthropic, replyRoom: lane => replyRoom(w, lane),
-                                       onUsage: u => bus.emit('usage', u) });
+                                       speed: () => fullSpeed(), onUsage: u => bus.emit('usage', u) });
   const old = coach;
-  coach = new Coach({ bus, engines: [engine], systems: composeSystems(w, prep, call), call, clock: session?.clock || null, keyterms: terms });
+  coach = new Coach({ bus, engines: [engine], systems: composeSystems(w, prep, call), call, clock: session?.clock || null, keyterms: terms,
+                      allDay: allDayOn() });
   if (old) { coach.transcript = old.transcript; old.destroy(); }
   health();
   return coach;
 }
 $('anKey').addEventListener('change', () => { ensureCoach()?.useClock(session?.clock || null); });
 $('call').addEventListener('change', () => { if (coach) ensureCoach({ remake: true }); else health(); });
+for (const id of ['stt', 'allDay', 'askSpeed', 'quietPause']) $(id).addEventListener('change', () => { if (coach) coach.allDay = allDayOn(); health(); });
 
 // ---- the prep: read from a file into this tab's memory; nothing is stored
 function setPrep(text, name = '') {
@@ -143,7 +166,9 @@ function vaultView(mode, text = VAULT_TEXT[mode]) {
 const rememberedNow = () => ({
   keys: { anthropic: cleanKey($('anKey').value), deepgram: cleanKey($('dgKey').value) },
   prep: prep ? { name: prepName, text: prep } : null,
-  settings: { stt: $('stt').value, where: $('where').value, call: $('call').value, useMic: $('useMic').checked, useTerms: $('useTerms').checked },
+  settings: { stt: $('stt').value, where: $('where').value, call: $('call').value, allDay: $('allDay').value, askSpeed: $('askSpeed').value,
+              quietPause: $('quietPause').value,
+              useMic: $('useMic').checked, useTerms: $('useTerms').checked },
 });
 function rememberChanges() {
   if (!vault.unlocked || applying) return;
@@ -154,7 +179,7 @@ function applyRemembered(d) {
   if (d.keys?.anthropic) $('anKey').value = d.keys.anthropic;
   if (d.keys?.deepgram) $('dgKey').value = d.keys.deepgram;
   const set = d.settings || {};
-  for (const id of ['stt', 'where', 'call']) if ([...$(id).options].some(o => o.value === set[id])) $(id).value = set[id];
+  for (const id of ['stt', 'where', 'call', 'allDay', 'askSpeed', 'quietPause']) if ([...$(id).options].some(o => o.value === set[id])) $(id).value = set[id];
   for (const id of ['useMic', 'useTerms']) if (typeof set[id] === 'boolean') $(id).checked = set[id];
   if (d.prep?.text) setPrep(d.prep.text, d.prep.name || 'Saved prep');
   else if (!ensureCoach({ remake: true })) health();
@@ -188,7 +213,7 @@ $('remember').addEventListener('change', () => {
 $('vaultGo').addEventListener('click', vaultSubmit);
 for (const id of ['vaultPass', 'vaultPass2']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); vaultSubmit(); } });
 $('vaultForget').addEventListener('click', () => { vault.forget(); vaultView('off', VAULT_TEXT.forgotten); });
-for (const id of ['anKey', 'dgKey', 'stt', 'where', 'call', 'useMic', 'useTerms']) $(id).addEventListener('change', rememberChanges);
+for (const id of ['anKey', 'dgKey', 'stt', 'where', 'call', 'allDay', 'askSpeed', 'quietPause', 'useMic', 'useTerms']) $(id).addEventListener('change', rememberChanges);
 if (vault.exists()) vaultView('locked');
 
 // ---- the cost meter: Anthropic usage as each answer finishes, Deepgram by the audio sent
@@ -208,6 +233,7 @@ function sessionOptions({ room = false } = {}) {
   const key = keyFor('dgKey', 'deepgram');
   return {
     bus, room, stt: $('stt').value, headphones: $('where').value === 'headphones', contextRate: WEBKIT ? null : 16000,
+    autoPause: { afterS: quietPauseS() },
     deepgram: { key, url: ep.deepgram, keyterms: activeTerms(), extra: MOCK ? { mock_script: $('sampleSet').value } : {} },
     webspeech: { lang: 'en-US', processLocally: true, phrases: activeTerms() },
   };

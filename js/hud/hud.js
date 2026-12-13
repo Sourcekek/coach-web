@@ -8,6 +8,7 @@ const PLACEHOLDER = {
   fast: { interview: 'Answers appear here when the interviewer asks something.',
           meeting: 'Answers appear here when you are asked something or a topic from your notes comes up.' },
   deep: 'A fuller answer, the numbers, and a question to ask back.',
+  deepAllDay: 'All day: a full answer only when you ask. Press D or Full for one, S for a web-checked one.',
 };
 const DEEP_LABELS = /^(\s*)(ANSWER|WHY|NUMBERS|EDGE|ASK|SOURCE|FIX|DETAILS|CONTEXT|CHECK):/;
 const ROOM_TEXT = { off: 'the microphone stopped', none: 'no sound yet', voice: 'voice', quiet: 'quiet' };
@@ -43,6 +44,7 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
   const mSys = meter('Call audio (the other side)', 'call');
   const mMic = meter('Your microphone', 'you');
   const pFast = el('span', { class: 'pill', text: '–' }), pDeep = el('span', { class: 'pill', text: '–' });
+  const modeChip = el('span', { class: 'mode', hidden: true });
   const pauseBtn = el('button', { type: 'button', class: 'pausebtn', title: 'Pause or resume listening (P)', disabled: true, text: '⏸ Pause' });
   const audioBtn = el('button', { type: 'button', class: 'pausebtn', disabled: true, text: '🔈 Speakers',
     title: 'Where the call plays. Speakers: your mic is muted while the call is louder than you, so the other side isn\'t heard as you. Headphones: your mic is never muted.' });
@@ -69,16 +71,17 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
   const btn = (m, label, key) => { const b = el('button', { type: 'button', text: label }, el('kbd', { text: key })); b.dataset.m = m; return b; };
   const form = el('form', { autocomplete: 'off' }, input, btn('deep', 'Full', 'D'), btn('search', 'Web-checked', 'S'), btn('again', 'Again', 'A'), btn('clear', 'Clear', 'C'));
   const root = el('div', { class: 'hud' + (overlay ? ' overlay' : '') },
-    el('div', { class: 'bar' }, mSys, mMic, el('span', {}, 'cue ', pFast), el('span', {}, 'full ', pDeep), pauseBtn, audioBtn, mineBtn, status, cost),
+    el('div', { class: 'bar' }, mSys, mMic, modeChip, el('span', {}, 'cue ', pFast), el('span', {}, 'full ', pDeep), pauseBtn, audioBtn, mineBtn, status, cost),
     roomLevel, pausedBanner, ticker,
     el('main', {},
       el('section', { class: 'card' }, el('h2', {}, el('span', { text: 'Cue' }), cueMeta), cueQ, cue),
       el('section', { class: 'card' }, el('h2', {}, deepTitle, deepMeta), deep)),
     live, form);
 
-  let CALL = 'interview';
+  let CALL = 'interview', allDay = false, askSpeed = 'standard', quiet = false; // quiet: auto-paused, nobody has spoken for a while
   const otherSide = () => (CALL === 'meeting' ? 'Others' : 'Interviewer');
-  const placeholder = name => el('div', { class: 'placeholder', text: name === 'fast' ? PLACEHOLDER.fast[CALL] : PLACEHOLDER.deep });
+  const deepPlaceholder = () => (allDay ? PLACEHOLDER.deepAllDay : PLACEHOLDER.deep);
+  const placeholder = name => el('div', { class: 'placeholder', text: name === 'fast' ? PLACEHOLDER.fast[CALL] : deepPlaceholder() });
 
   function renderCue(target, t) {
     target.replaceChildren(...t.split('\n').map(l => l.trim()).filter(Boolean).map(l =>
@@ -229,9 +232,36 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
     const ph = cue.querySelector('.placeholder');
     if (ph) ph.textContent = PLACEHOLDER.fast[CALL];
   }
+  /** All day (cues only, a full answer when asked) or a full answer with every cue; with All day,
+   *  whether audio is paused for the quiet. */
+  function applyMode(on, speed) {
+    if (typeof on !== 'boolean') return;
+    allDay = on;
+    askSpeed = speed === 'fast' ? 'fast' : 'standard';
+    modeChip.hidden = false;
+    modeChip.textContent = on ? (quiet ? 'all day · quiet' : 'all day') : 'cue + full';
+    modeChip.classList.toggle('on', on);
+    modeChip.classList.toggle('quiet', on && quiet);
+    modeChip.title = on
+      ? `All day: each question gets a cue only. Press D or Full for a full answer (${askSpeed} speed), S for a web-checked one.`
+        + (quiet ? ' Nobody has spoken for a while, so audio isn\'t going to Deepgram; it starts again by itself when someone speaks.' : '')
+      : 'Each question gets a cue and a full answer.';
+    const ph = deep.querySelector('.placeholder');
+    if (ph) ph.textContent = deepPlaceholder();
+  }
+  /** Auto-pause: audio stopped for the quiet ({paused: true}) or going again ({paused: false, why}). */
+  function applyQuiet(p) {
+    if (!p) return;
+    quiet = !!p.paused;
+    root.classList.toggle('quiet', quiet);
+    applyMode(allDay, askSpeed);
+    if (quiet) tick('', 'Quiet: audio is paused until someone speaks');
+    else if (p.why === 'off' && !paused) tick('', 'Listening…');
+  }
   function health(h) {
     lastHealth = h;
     applyCall(h.call);
+    applyMode(h.allDay, h.askSpeed);
     applyRoom(h.room);
     applyAudio(h.headphones);
     if (!P.fast.qid) pill(pFast, h.cue || '–');
@@ -261,6 +291,7 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
       case 'voices': return relabel(p);
       case 'clear': return clearCards();
       case 'pause_state': return applyPause(p);
+      case 'autopause': return applyQuiet(p);
       case 'note': return liveLine('note', p.text);
       case 'cost': cost.textContent = p.text; cost.title = p.detail; return;
     }
@@ -320,7 +351,7 @@ export class HudMemory {
 
   record(msg) {
     const k = msg.kind;
-    if (['health', 'pause_state', 'level', 'status', 'cost'].includes(k)) { this.latest.set(k, msg); return; }
+    if (['health', 'pause_state', 'autopause', 'level', 'status', 'cost'].includes(k)) { this.latest.set(k, msg); return; }
     if (k === 'clear') { this.lanes = { fast: [], deep: [] }; return; }
     if (k === 'final' || k === 'note') { this.lines.push(msg); if (this.lines.length > this.maxLines) this.lines.shift(); return; }
     if (k === 'voices') { // room mode: the remembered lines in that voice change sides (copies: the bus's messages stay as sent)
@@ -337,7 +368,7 @@ export class HudMemory {
   /** Messages that bring a fresh HUD to the present, in order. */
   replay() {
     const out = [];
-    for (const k of ['health', 'pause_state']) if (this.latest.has(k)) out.push(this.latest.get(k));
+    for (const k of ['health', 'pause_state', 'autopause']) if (this.latest.has(k)) out.push(this.latest.get(k));
     out.push(...this.lines, ...this.lanes.fast, ...this.lanes.deep);
     for (const k of ['level', 'status', 'cost']) if (this.latest.has(k)) out.push(this.latest.get(k));
     return out;

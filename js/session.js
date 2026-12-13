@@ -3,24 +3,29 @@
 // tests both drive this.
 import { AudioPipeline, AudioClock, OTHER, ME } from './audio/pipeline.js';
 import { SilenceWatchdog } from './audio/capture.js';
-import { level01 } from './audio/dsp.js';
+import { FRAME_S, level01 } from './audio/dsp.js';
 import { DeepgramAdapter } from './stt/deepgram.js';
+import { AutoPause, AUTO_PAUSE } from './stt/autopause.js';
 import { WebSpeechAdapter } from './stt/webspeech.js';
 import { Listener } from './coach/listener.js';
 
 let connectionsOnPage = 0; // numbers every speech connection on this page: room mode's voices are told apart by it
+const span = s => (s >= 60 && s % 60 === 0 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s} seconds`);
 
 export class ListenSession {
   /** opts: bus; stt: 'deepgram' | 'webspeech'; deepgram: {key, url, keyterms, extra};
    *  webspeech: {lang, processLocally, phrases}; headphones; audio: worklet options;
    *  room: one microphone hears everyone (a phone on the table; Deepgram tells the voices apart);
-   *  contextRate: the audio context's rate, 16000 (the default) or null for the device's own. */
+   *  contextRate: the audio context's rate, 16000 (the default) or null for the device's own;
+   *  autoPause: {afterS, prerollS, keepAliveS} (see autopause.js; off unless afterS is given);
+   *  pipeline: a stand-in for the audio pipeline (the Node tests). */
   constructor(opts) {
     this.opts = opts;
     this.bus = opts.bus;
     this.room = !!opts.room;
     this.connections = 0;
-    this.pipeline = new AudioPipeline({ headphones: !!opts.headphones, ...(opts.audio || {}) });
+    this.pipeline = opts.pipeline || new AudioPipeline({ headphones: !!opts.headphones, ...(opts.audio || {}) });
+    this.autoPause = new AutoPause({ ...AUTO_PAUSE, afterS: 0, ...(opts.autoPause || {}) });
     this.adapter = null;
     this.listener = null;
     this.paused = false;
@@ -44,13 +49,18 @@ export class ListenSession {
     this.clock = new AudioClock(this.pipeline);
     this.pipeline.on('pcm', m => {
       if (!this.adapter || this.paused) return;
-      if (this.adapter.needsPcm) {
-        if (this.adapter.state !== 'open' && this.adapter.state !== 'connecting') return;
-        this.adapter.sendPcm(m.pcm);
+      if (this.autoPause.paused) {
+        if (this.autoPause.hold(m, (m.frame + 1) * FRAME_S)) this.adapter.keepAlive();
+        return;
       }
-      this.listener?.sent(m.frame);
+      this._send(m);
     });
-    this.pipeline.on('vad', e => this.listener?.onVad(e));
+    this.pipeline.on('vad', e => {
+      // Speech after an auto-pause: the held audio goes first (this frame is its last), so the
+      // listener has every frame of the line before it hears that the line began.
+      if (e.ev === 'start' && this.autoPause.paused) this._wake('speech');
+      this.listener?.onVad(e);
+    });
     this.pipeline.on('level', m => {
       this.watchdog.level(m);
       const live = ch => !!this.tracks[ch] && this.tracks[ch].readyState === 'live';
@@ -59,8 +69,54 @@ export class ListenSession {
       const side = ch => ({ level: m.level[ch], ok: live(ch), signal: m.heard[ch], speaking: m.speaking[ch], voiceAt: m.voiceAt[ch],
                             threshold: level01(m.threshold[ch]) });
       this.bus.emit('level', { system: this.tracks[OTHER] ? side(OTHER) : null, mic: this.tracks[ME] ? side(ME) : null });
+      this._quiet(m);
     });
     return this;
+  }
+
+  /** One frame of audio to the speech service (Deepgram takes the PCM; Chrome's recognizer hears the
+   *  track itself), and to the listener's count of what the service has. */
+  _send(m) {
+    const a = this.adapter;
+    if (a.needsPcm) {
+      if (a.state !== 'open' && a.state !== 'connecting') return;
+      a.sendPcm(m.pcm);
+    }
+    this.listener?.sent(m.frame);
+  }
+
+  /** Auto-pause once no channel listened to has had a voice for long enough. Deepgram only: it bills
+   *  the audio it is sent; the connection stays open. */
+  _quiet(m) {
+    const a = this.adapter;
+    if (!this.running || this.paused || !a?.needsPcm || a.state !== 'open') return;
+    const voiceAt = Math.max(-Infinity, ...[OTHER, ME].filter(ch => this.tracks[ch]).map(ch => m.voiceAt[ch]));
+    if (!this.autoPause.due(m.seconds, voiceAt)) return;
+    a.finalize(); // the last words before the quiet come back as final
+    this.autoPause.pause(m.seconds);
+    this.bus.emit('autopause', { paused: true, since: Date.now(), afterS: this.autoPause.afterS });
+    this.note(`Nobody has spoken for ${span(this.autoPause.afterS)}: audio stopped going to Deepgram. It starts again by itself when someone speaks.`);
+  }
+
+  _wake(why) {
+    const held = this.autoPause.resume(this.clock.now());
+    if (this.adapter && !this.paused) for (const m of held) this._send(m);
+    this.bus.emit('autopause', { paused: false, why });
+  }
+
+  /** Seconds of silence before auto-pausing (0: never). Turned off while auto-paused, audio goes again at once. */
+  setAutoPause(afterS) {
+    this.autoPause.afterS = afterS;
+    if (!afterS && this.autoPause.paused) this._wake('off');
+  }
+
+  get autoPaused() { return this.autoPause.paused; }
+
+  /** Clear an auto-pause (a manual pause, a resume or Stop), saying so if one was showing. */
+  _clearAutoPause() {
+    const was = this.autoPause.paused;
+    this.autoPause.reset();
+    if (was) this.bus.emit('autopause', { paused: false, why: 'cleared' });
   }
 
   /** Start listening. other: MediaStream of the other side (in room mode, the room's microphone);
@@ -85,6 +141,9 @@ export class ListenSession {
     this.connections++;
     this.listener = new Listener({ bus: this.bus, pipeline: this.pipeline, clock: this.clock, adapter: this.adapter,
                                    room: this.room, conn: ++connectionsOnPage });
+    // A new connection counts the quiet from its first audio; one made while auto-paused (a
+    // reconnect) stays paused: it gets KeepAlives until someone speaks.
+    if (!this.autoPause.paused) this.autoPause.reset();
     if (this.room && this.connections > 1) this.note('A new connection numbers the voices afresh: tap "That was me" after your next line.');
     if (this.adapter.needsPcm) await this.adapter.start();
     else await this.adapter.start(this.tracks[OTHER]);
@@ -117,6 +176,7 @@ export class ListenSession {
   async pause() {
     if (this.paused || !this.running) return;
     this.paused = true;
+    this._clearAutoPause();
     this.pipeline.setPaused(true);
     const a = this.adapter;
     this.adapter = null;
@@ -155,6 +215,7 @@ export class ListenSession {
 
   async stop() {
     this.running = false;
+    this._clearAutoPause();
     const a = this.adapter;
     this.adapter = null;
     this.secondsBilled += a?.secondsSent || 0;

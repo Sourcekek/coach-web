@@ -33,6 +33,9 @@ html.hud-window .hud { height:100%; }
 .hud .roomLevel.off i b { background:var(--bad); width:100% !important; }
 .hud .roomLevel.off .what { color:var(--bad); }
 .hud .pill { padding:1px 8px; border-radius:10px; background:#232a33; color:var(--ink); }
+.hud .mode { padding:0 7px; border-radius:10px; border:1px solid #2c343f; }
+.hud .mode.on { color:var(--accent); border-color:#1f4a63; }
+.hud .mode.on.quiet { color:var(--dim); border-style:dashed; }
 .hud .pill.none { background:#4a1c1c; color:var(--bad); }
 .hud .status { margin-left:auto; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .hud .cost { white-space:nowrap; color:var(--dim); font-variant-numeric:tabular-nums; }

@@ -58,6 +58,28 @@
     </label>
   </div>
   <div class="row">
+    <label title="For leaving Coach on all day: each question gets a cue only, and a full answer only when you ask (Full or D; Web-checked or S). It costs far less than a full answer with every cue.">All day
+      <select id="allDay">
+        <option value="auto">on for meetings, off for interviews</option>
+        <option value="on">on: cues only, a full answer when you ask</option>
+        <option value="off">off: a full answer with every cue</option>
+      </select>
+    </label>
+    <label>All-day full answers at
+      <select id="askSpeed">
+        <option value="standard">standard speed</option>
+        <option value="fast">fast speed (twice the price)</option>
+      </select>
+    </label>
+    <label title="With All day on: after this long with nobody speaking, audio stops going to Deepgram (the connection stays open, so room mode keeps its voices) and starts again by itself, with the second before, when someone speaks.">Pause when quiet for
+      <select id="quietPause">
+        <option value="180">3 minutes</option>
+        <option value="600">10 minutes</option>
+        <option value="0">never</option>
+      </select>
+    </label>
+  </div>
+  <div class="row">
     <label>Prep <input id="prepFile" type="file" accept=".md,.markdown,.txt,text/plain,text/markdown"></label>
     <button id="prepForget" type="button" hidden>Forget the prep</button>
     <span id="prepState" class="dim">No prep loaded: the cues will be generic.</span>

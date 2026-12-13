@@ -30,12 +30,15 @@ export class Coach {
   /** opts: bus; engines: [{name, available(lane), label(lane), stream(lane, system, user, signal)}];
    *  systems: {fast, deep, search} (see prompts.js composeSystems); call: 'interview' | 'meeting';
    *  clock: {now() in seconds, after(seconds, fn)}: the session's audio clock while listening;
-   *  listening, answers: Coach's settings (defaults above). */
-  constructor({ bus, engines = [], systems = {}, call = 'interview', clock = null, listening = {}, answers = {}, keyterms = [] }) {
+   *  listening, answers: Coach's settings (defaults above);
+   *  allDay: cue only. No full answer starts with a cue, a typed question or Again: it runs only when
+   *  asked for (Full / D, Web-checked / S). Set it at any time: the next turn follows it. */
+  constructor({ bus, engines = [], systems = {}, call = 'interview', clock = null, listening = {}, answers = {}, keyterms = [], allDay = false }) {
     this.bus = bus;
     this.engines = engines;
     this.systems = systems;
     this.call = call;
+    this.allDay = !!allDay;
     this.clock = clock || wallClock();
     this.listening = { ...LISTENING_DEFAULTS, ...listening };
     this.answers = { ...ANSWER_DEFAULTS, ...answers, timeouts: { ...ANSWER_DEFAULTS.timeouts, ...(answers.timeouts || {}) } };
@@ -141,7 +144,7 @@ export class Coach {
 
   fireTurn() {
     let turn = this.turnText();
-    const lanes = ['fast', ...(words(turn).length >= this.answers.deep_min_words ? ['deep'] : [])];
+    const lanes = ['fast', ...(!this.allDay && words(turn).length >= this.answers.deep_min_words ? ['deep'] : [])];
     if (this.call === 'meeting') turn = this.meetingTurn();
     return this.fire(lanes, turn, false);
   }
@@ -298,7 +301,7 @@ export class Coach {
       this.transcript.push(['TYPED QUESTION', typed, this.clock.now()]);
       this.emit('final', { who: 'typed', text: typed, stt_s: 0 });
     }
-    const lanes = { deep: ['deep'], search: ['search'] }[mode] || ['fast', 'deep'];
+    const lanes = { deep: ['deep'], search: ['search'] }[mode] || (this.allDay ? ['fast'] : ['fast', 'deep']);
     return { ok: true, qid: this.fire(lanes, turn, true) };
   }
 }

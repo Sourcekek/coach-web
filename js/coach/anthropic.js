@@ -1,7 +1,8 @@
 // Coach's answer engine in the page: the person's own Anthropic key, called straight from this
 // browser and streamed, with the settings of Coach's ApiEngine.stream (engines.py):
 //   - the cue: Claude Sonnet 5.5, no thinking before the reply (thinking: between_tools);
-//   - the full answer: Claude Opus 5.5 at fast speed, and on the search lane two web searches at most;
+//   - the full answer: Claude Opus 5.5 at fast speed (with All day on: standard speed unless chosen),
+//     and on the search lane two web searches at most;
 //   - every lane: low effort, the system prompt and prep prompt-cached, Anthropic's server-side
 //     refusal fallback, and Coach's output caps (300 / 900 tokens, twice that for longer replies).
 // Plain fetch and the API's documented server-sent events: no packages in the page.
@@ -117,15 +118,17 @@ function mergeUsage(into, u) {
 
 export class AnthropicEngine {
   /** opts: key: () => the key (read at each call, so a key pasted later is used); url: the API base
-   *  (the local stand-in in development); models; replyRoom(lane) -> 1 | 2; onUsage(record) after
+   *  (the local stand-in in development); models; replyRoom(lane) -> 1 | 2; speed(lane) -> 'fast' |
+   *  'standard', read at each call (fast applies only where the model has it); onUsage(record) after
    *  each call, for the cost meter; fetch and idleTimeoutS for the tests. */
-  constructor({ key, url = 'https://api.anthropic.com', models = MODELS, replyRoom = () => 1, onUsage = () => {},
+  constructor({ key, url = 'https://api.anthropic.com', models = MODELS, replyRoom = () => 1, speed = () => 'fast', onUsage = () => {},
                 fetch: f = (...a) => globalThis.fetch(...a), idleTimeoutS = IDLE_TIMEOUT_S } = {}) {
     this.name = 'anthropic';
     this.key = typeof key === 'function' ? key : () => key || '';
     this.url = url.replace(/\/$/, '');
     this.models = models;
     this.replyRoom = replyRoom;
+    this.speed = speed;
     this.onUsage = onUsage;
     this.fetch = f;
     this.idleTimeoutS = idleTimeoutS;
@@ -141,7 +144,7 @@ export class AnthropicEngine {
     const key = this.key();
     if (!key) throw new EngineError('No Anthropic key yet', 'needs-key');
     if (signal?.aborted) return;
-    const body = messageRequest(lane, system, user, { models: this.models, replyRoom: this.replyRoom(lane) });
+    const body = messageRequest(lane, system, user, { models: this.models, replyRoom: this.replyRoom(lane), fastSpeed: this.speed(lane) === 'fast' });
     const ctrl = new AbortController();
     const rec = { lane, model: body.model, served: body.model, speed: body.speed || 'standard', usage: {}, chars: 0, complete: false, stop: null };
     let timer = null, started = false, reported = false, sent = false, cancelled = false;

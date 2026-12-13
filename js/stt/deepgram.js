@@ -52,6 +52,7 @@ export class DeepgramAdapter {
     this.queue = [];
     this.queuedBytes = 0;
     this.sentBytes = 0;
+    this.keepAlives = 0;
     this.state = 'idle';
     this.closing = null;
   }
@@ -126,8 +127,11 @@ export class DeepgramAdapter {
     if (this.state === 'open') this.ws.send(JSON.stringify({ type: 'Finalize' }));
   }
 
+  /** Keep the connection while no audio is sent (Deepgram closes it after about 10 s of nothing). */
   keepAlive() {
-    if (this.state === 'open') this.ws.send(JSON.stringify({ type: 'KeepAlive' }));
+    if (this.state !== 'open') return;
+    this.ws.send(JSON.stringify({ type: 'KeepAlive' }));
+    this.keepAlives++;
   }
 
   /** Close cleanly: Deepgram sends the last results and its metadata, then closes. */
