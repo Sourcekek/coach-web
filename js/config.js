@@ -4,7 +4,7 @@
 // published policy would block any other host anyway.
 import { DEEPGRAM_URL } from './stt/deepgram.js';
 
-export const BUILD = 'a5536e194d2a';
+export const BUILD = '7904f424c8d4';
 export const ANTHROPIC_URL = 'https://api.anthropic.com';
 export const DEV_HOST = ['127.0.0.1', 'localhost'].includes(globalThis.location?.hostname);
 export const MOCK = DEV_HOST && new URLSearchParams(globalThis.location?.search || '').get('mock') === '1';
@@ -42,6 +42,14 @@ export function readKey(value, provider) {
     return { key: '', problem: `That is ${other.a} ${other.name} key in the ${p.name} box (${other.a} ${other.name} key ${other.shape}), so it wasn't sent. Paste it in the ${other.name} box.` };
   }
   return { key };
+}
+
+/** Keys and passphrases are typed into masked text fields (class "secret"), not password fields, so no
+ *  password manager offers to save a key, or a passphrase, or pairs a key with the passphrase as its
+ *  user name. A browser that can't mask text gets password fields instead: hidden matters more. */
+export function maskSecrets(doc = globalThis.document) {
+  if (!doc || globalThis.CSS?.supports?.('-webkit-text-security', 'disc')) return;
+  for (const el of doc.querySelectorAll('input.secret')) el.type = 'password';
 }
 
 export function endpoints() {

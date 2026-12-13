@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.anthropic.com https://api.deepgram.com wss://api.deepgram.com; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.anthropic.com wss://api.deepgram.com; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coach</title>
@@ -21,15 +21,15 @@
 
 <section class="setup" id="setup">
   <div class="row">
-    <label>Deepgram key <input id="dgKey" type="password" autocomplete="off" spellcheck="false" placeholder="paste for this session"></label>
-    <label>Anthropic key <input id="anKey" type="password" autocomplete="off" spellcheck="false" placeholder="paste for this session"></label>
+    <label>Deepgram key <input id="dgKey" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore placeholder="paste for this session"></label>
+    <label>Anthropic key <input id="anKey" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore placeholder="paste for this session"></label>
     <span class="dim">Keys go only to their own service. They stay in this tab's memory unless you choose to remember them.</span>
   </div>
   <div class="row" id="vaultRow">
     <label class="check"><input id="remember" type="checkbox"> remember keys, prep and settings on this device</label>
     <span id="vaultAsk" hidden>
-      <input id="vaultPass" type="password" autocomplete="off" spellcheck="false" placeholder="passphrase" aria-label="passphrase">
-      <input id="vaultPass2" type="password" autocomplete="off" spellcheck="false" placeholder="the passphrase again" aria-label="the passphrase again">
+      <input id="vaultPass" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore placeholder="passphrase" aria-label="passphrase">
+      <input id="vaultPass2" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore placeholder="the passphrase again" aria-label="the passphrase again">
       <button id="vaultGo" type="button">Save</button>
       <button id="vaultForget" type="button" hidden>Forget what's saved</button>
     </span>
@@ -83,7 +83,10 @@
     <label>Prep <input id="prepFile" type="file" accept=".md,.markdown,.txt,text/plain,text/markdown"></label>
     <button id="prepForget" type="button" hidden>Forget the prep</button>
     <span id="prepState" class="dim">No prep loaded: the cues will be generic.</span>
-    <label class="check"><input id="useTerms" type="checkbox" checked> use the prep's key terms for transcription</label>
+    <span class="withNote">
+      <label class="check"><input id="useTerms" type="checkbox" checked aria-describedby="termsNote"> use the prep's key terms for transcription</label>
+      <span id="termsNote" class="note">They go in Deepgram's request URL, which logs and company proxies often keep.</span>
+    </span>
     <details id="termsBox" hidden><summary id="termsSummary">key terms</summary><span id="termsList"></span></details>
   </div>
   <div class="row">

@@ -2,8 +2,9 @@
 // always-on-top window). Keys and prep are held in this tab's memory only, unless "remember on this
 // device" is turned on: then they are saved encrypted with a passphrase (vault.js). On a phone, room
 // mode listens to everyone through one microphone and keeps the screen on.
+import './frame.js'; // first: inside another page's frame, nothing below runs
 import { Bus } from './bus.js';
-import { BUILD, MOCK, MOCK_KEYS, cleanKey, readKey, endpoints } from './config.js';
+import { BUILD, MOCK, MOCK_KEYS, cleanKey, readKey, endpoints, maskSecrets } from './config.js';
 import { ListenSession } from './session.js';
 import { captureOtherSide, captureMic, captureRoom } from './audio/capture.js';
 import { Replay } from './audio/replay.js';
@@ -35,6 +36,7 @@ const pageHud = createHud(document, { overlay: false, controller });
 $('hudHost').append(pageHud.root);
 bus.on(m => { memory.record(m); pageHud.handle(m); if (hudWin && !hudWin.closed) hudWin.hud.handle(m); });
 
+maskSecrets();
 $('build').textContent = BUILD;
 if (MOCK) {
   $('devNote').hidden = false;

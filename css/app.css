@@ -9,7 +9,8 @@ code { font:12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
 label { display:inline-flex; gap:6px; align-items:center; }
 input[type=password], input[type=text], select { background:#0e1013; color:#eef1f5; border:1px solid #2c343f; border-radius:7px; padding:5px 9px; font:inherit; }
-input[type=password] { width:16em; }
+/* Keys and passphrases: masked text fields, not password fields, so no password manager offers to save them. */
+input.secret { width:16em; -webkit-text-security:disc; }
 button { background:#232a33; color:#eef1f5; border:0; border-radius:8px; padding:7px 12px; font:inherit; cursor:pointer; }
 button:hover { background:#2e3742; }
 button:disabled { opacity:.45; cursor:default; }
@@ -23,5 +24,7 @@ button:disabled { opacity:.45; cursor:default; }
 .checks th { color:#8b95a4; font-weight:600; font-size:12px; letter-spacing:.05em; text-transform:uppercase; }
 .ok { color:#5fd38d; } .bad { color:#ff6b6b; } .warn { color:#ffb454; }
 .note { color:#8b95a4; font-size:12.5px; }
+.framed { padding:16px; }
+.withNote { display:inline-flex; flex-direction:column; gap:2px; }
 .pad { padding:0 16px; }
 .gap { margin-top:8px; }

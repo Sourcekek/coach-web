@@ -1,6 +1,7 @@
 // The check page: what this browser allows, in plain words. Anything that needs permission or sends
 // something runs only on a click.
-import { MOCK, MOCK_KEYS, readKey, endpoints } from './config.js';
+import './frame.js'; // first: inside another page's frame, nothing below runs
+import { MOCK, MOCK_KEYS, readKey, endpoints, maskSecrets } from './config.js';
 import { AudioPipeline } from './audio/pipeline.js';
 import { captureOtherSide, captureMic, defaultOutputLabel } from './audio/capture.js';
 import { speechApi, webSpeechSupport } from './stt/webspeech.js';
@@ -10,6 +11,7 @@ import { checkAnthropic } from './coach/anthropic.js';
 import { VAULT_ITEM } from './vault.js';
 
 const $ = id => document.getElementById(id);
+maskSecrets();
 const rows = {};
 const results = {}; // for the browser tests: name -> {state, text, details}
 
@@ -129,15 +131,19 @@ async function micPermission() {
 
 function cspCheck() {
   const r = row('csp', 'Page security policy blocks other hosts');
+  // The test address can never exist (.invalid is reserved for that), so even with no policy the
+  // request would reach no server: the policy is judged by its own report of the request it stopped.
   let fired = false;
-  const onViolation = e => { if (/example\.com/.test(e.blockedURI)) fired = true; };
+  const onViolation = e => { if (/csp-probe\.invalid/.test(e.blockedURI)) fired = true; };
   document.addEventListener('securitypolicyviolation', onViolation);
-  fetch('https://example.com/coach-csp-probe', { mode: 'no-cors' }).then(() => {
-    r.set('bad', 'NOT blocked', 'A request to example.com went out: the policy is missing or too wide.');
+  fetch('https://csp-probe.invalid/', { mode: 'no-cors' }).then(() => {
+    r.set('bad', 'NOT blocked', 'A test request to another host went out: the policy is missing or too wide.');
   }).catch(() => {
     setTimeout(() => {
       document.removeEventListener('securitypolicyviolation', onViolation);
-      r.set(fired ? 'ok' : 'warn', fired ? 'blocked' : 'failed (not by the policy?)', fired ? 'A test request to example.com was stopped by the page\'s policy before it left the browser.' : 'The request failed, but no policy report was seen.');
+      r.set(fired ? 'ok' : 'bad', fired ? 'blocked' : 'NOT blocked', fired
+        ? 'A test request to another host was stopped by the page\'s policy before it left the browser.'
+        : 'The page\'s policy didn\'t stop a test request to another host. (The test address doesn\'t exist, so the request reached no server.)');
     }, 50);
   });
 }

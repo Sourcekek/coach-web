@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.anthropic.com https://api.deepgram.com wss://api.deepgram.com; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.anthropic.com wss://api.deepgram.com; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coach · check this browser</title>
@@ -27,8 +27,8 @@ On a company computer, use Coach itself only after IT or your manager says yes; 
   <button id="btnSpeechInstall" type="button" hidden>Install Chrome's on-device English (one-time download from Google)</button>
 </div>
 <div class="row pad gap">
-  <label>Deepgram key <input id="dgKey" type="password" autocomplete="off" spellcheck="false"></label>
-  <label>Anthropic key <input id="anKey" type="password" autocomplete="off" spellcheck="false"></label>
+  <label>Deepgram key <input id="dgKey" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore></label>
+  <label>Anthropic key <input id="anKey" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore></label>
   <button id="btnProviders" type="button">Test the connections</button>
   <span class="dim">Keys are used once for this test and not kept.</span>
 </div>
