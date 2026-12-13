@@ -167,7 +167,13 @@ export class ListenSession {
       await this.connect();
       this.note('Reconnected to the speech service.');
     } catch (err) {
-      if (attempt >= 5) { this.note(`Could not reconnect: ${err.message}`, 'alert'); return; }
+      if (attempt >= 5) {
+        this.note(`Could not reconnect: ${err.message}`, 'alert');
+        // Nothing is heard from now on: the page stops listening and says why (app.js), rather than
+        // looking as if it still listened.
+        this.bus.emit('lost', { text: `the speech service could not be reached again (${err.message}). Start listening again to continue.` });
+        return;
+      }
       setTimeout(() => this.reconnect(attempt + 1), 1000 * attempt);
     }
   }

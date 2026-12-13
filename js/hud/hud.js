@@ -23,6 +23,12 @@ export function levelView(v) {
   return { width: pct(v.level), tick: typeof v.threshold === 'number' && Number.isFinite(v.threshold) ? pct(v.threshold) : null, state };
 }
 
+/** The tab's title for Coach's state, so the tab bar shows whether it's listening. */
+export function listenTitle(state) {
+  return { listening: '● Listening · Coach', paused: '⏸ Paused · Coach', starting: 'Starting · Coach',
+           asking: '⚠ Allow the microphone · Coach', error: '⚠ Not listening · Coach' }[state] || 'Not listening · Coach';
+}
+
 export function createHud(doc, { overlay = false, controller = {} } = {}) {
   const el = (tag, props = {}, ...kids) => {
     const n = doc.createElement(tag);
@@ -51,6 +57,9 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
   const mineBtn = el('button', { type: 'button', class: 'pausebtn mine', hidden: true, text: '🙋 That was me',
     title: 'Room mode: the latest line was you. Lines in that voice are yours from now on, and earlier ones too (M). Tap again if it wasn\'t.' });
   const status = el('span', { class: 'status', text: 'not listening' });
+  // Whenever Coach isn't listening (not started, starting, waiting on the browser's microphone
+  // question, or stopped by an error), a line across the whole HUD says so and why.
+  const listenLine = el('div', { class: 'listenLine', text: 'Not listening.' });
   // Room mode, on the page: the room microphone's level across the screen, with the line where sound
   // starts counting as a voice, so a far voice that stays under it shows.
   const roomBar = el('b'), roomTick = el('span', { class: 'tick', hidden: true }), roomWhat = el('span', { class: 'what' });
@@ -72,7 +81,7 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
   const form = el('form', { autocomplete: 'off' }, input, btn('deep', 'Full', 'D'), btn('search', 'Web-checked', 'S'), btn('again', 'Again', 'A'), btn('clear', 'Clear', 'C'));
   const root = el('div', { class: 'hud' + (overlay ? ' overlay' : '') },
     el('div', { class: 'bar' }, mSys, mMic, modeChip, el('span', {}, 'cue ', pFast), el('span', {}, 'full ', pDeep), pauseBtn, audioBtn, mineBtn, status, cost),
-    roomLevel, pausedBanner, ticker,
+    listenLine, roomLevel, pausedBanner, ticker,
     el('main', {},
       el('section', { class: 'card' }, el('h2', {}, el('span', { text: 'Cue' }), cueMeta), cueQ, cue),
       el('section', { class: 'card' }, el('h2', {}, deepTitle, deepMeta), deep)),
@@ -258,8 +267,17 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
     if (quiet) tick('', 'Quiet: audio is paused until someone speaks');
     else if (p.why === 'off' && !paused) tick('', 'Listening…');
   }
+  function applyListen(l) {
+    if (!l) return;
+    const off = l.state !== 'listening' && l.state !== 'paused';
+    listenLine.hidden = !off;
+    if (!off) return;
+    listenLine.className = 'listenLine ' + l.state;
+    listenLine.textContent = (l.state === 'error' || l.state === 'asking' ? '⚠ ' : '') + l.text;
+  }
   function health(h) {
     lastHealth = h;
+    applyListen(h.listen);
     applyCall(h.call);
     applyMode(h.allDay, h.askSpeed);
     applyRoom(h.room);

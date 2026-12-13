@@ -17,25 +17,30 @@
   <a href="./">Back to Coach</a>
   <span id="devNote" class="dev" hidden></span>
 </header>
-<p class="pad dim">This page only looks. Nothing is sent anywhere unless you click a connection test, and nothing is stored.
+<p class="pad dim">This page only looks until you click below. Then it tests this computer, using the keys you paste for these tests only:
+they're never stored, and the report never shows them. Nothing else is stored either.
 On a company computer, use Coach itself only after IT or your manager says yes; this check page is fine to run first.</p>
-<div class="row pad">
-  <button id="btnTab" type="button">Test sharing a tab with audio…</button>
-  <button id="btnScreen" type="button">Test the screen with system audio…</button>
-  <button id="btnMic" type="button">Test the microphone</button>
-  <button id="btnPip" type="button">Test the always-on-top window</button>
-  <button id="btnSpeechInstall" type="button" hidden>Install Chrome's on-device English (one-time download from Google)</button>
-</div>
 <div class="row pad gap">
   <label>Deepgram key <input id="dgKey" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore></label>
   <label>Anthropic key <input id="anKey" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore></label>
-  <button id="btnProviders" type="button">Test the connections</button>
-  <span class="dim">Keys are used once for this test and not kept.</span>
 </div>
+<ol class="steps">
+  <li><button id="btnRunAll" type="button">Test this computer</button>
+    <span class="dim">The connections, the microphone (say something when it asks), the floating window and this browser. Nothing to choose.</span></li>
+  <li><button id="btnTab" type="button">Pick a tab that's playing speech…</button>
+    <span class="dim">First start a video or a call with someone talking, in another tab. Coach listens to it for 10 s, sends that to Deepgram,
+    then asks Claude for one cue (well under a cent).</span></li>
+  <li><button id="btnScreen" type="button">Pick the screen…</button>
+    <span class="dim">Windows: turn on "Share system audio". This is how the Teams app is heard.</span></li>
+  <li><button id="btnCopy" type="button" disabled>Copy the report</button>
+    <span id="copyNote" class="dim">Plain text with the results and timings: no keys, no device names, at most one line of what was heard.</span></li>
+</ol>
+<div class="row pad"><button id="btnSpeechInstall" type="button" hidden>Install Chrome's on-device English (one-time download from Google)</button></div>
 <table class="checks">
   <thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
 <p class="pad dim" id="summary"></p>
+<pre id="report" class="report" hidden></pre>
 </body>
 </html>

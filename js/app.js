@@ -6,9 +6,9 @@ import './frame.js'; // first: inside another page's frame, nothing below runs
 import { Bus } from './bus.js';
 import { BUILD, MOCK, MOCK_KEYS, cleanKey, readKey, endpoints, maskSecrets } from './config.js';
 import { ListenSession } from './session.js';
-import { captureOtherSide, captureMic, captureRoom } from './audio/capture.js';
+import { captureOtherSide, captureMic, captureRoom, micPermissionState } from './audio/capture.js';
 import { Replay } from './audio/replay.js';
-import { createHud, HudMemory } from './hud/hud.js';
+import { createHud, HudMemory, listenTitle } from './hud/hud.js';
 import { openHudWindow, pipSupported } from './hud/pip.js';
 import { Coach } from './coach/coach.js';
 import { AnthropicEngine } from './coach/anthropic.js';
@@ -21,6 +21,9 @@ const $ = id => document.getElementById(id);
 const bus = new Bus();
 const memory = new HudMemory();
 let session = null, replay = null, hudWin = null, coach = null;
+// What Coach is doing when no session is running: idle, starting, asking (the browser's microphone
+// question), or error (the last start failed, or sharing ended). A running session says for itself.
+let listen = { state: 'idle', text: 'Not listening.' };
 let prep = '', prepName = '', terms = []; // the prep for this call and its key terms: this tab's memory only
 const dgParts = []; // the Deepgram audio of earlier listening sessions on this page, for the cost meter
 let wakeLock = null; // room mode keeps the screen on
@@ -50,13 +53,22 @@ function health(extra = {}) {
   // "Pause when quiet for" is for Deepgram: the one chosen for the next Start, or the one a call is running on.
   $('quietPause').disabled = !allDayOn() || ![$('stt').value, session?.opts.stt].includes('deepgram');
   if (session) session.setAutoPause(quietPauseS(session.opts.stt)); // follows All day, which can follow the kind of call
+  const now = session?.running ? { state: session.paused ? 'paused' : 'listening', text: listen.text } : listen;
+  document.title = listenTitle(now.state);
   bus.emit('health', { call: coach?.call || effectiveCall(writing(), prep), headphones: where === 'headphones', room: !!session?.room, state: session?.running ? 'ok' : 'idle',
+                       listen: now,
                        summary: session?.running ? (session.paused ? 'paused' : `listening · ${session.adapter?.name || ''}`) : 'not listening',
                        cue: coach?.models?.fast || '–', full: coach?.models?.deep || '–', allDay: allDayOn(), askSpeed: fullSpeed(),
                        quietPauseS: quietPauseS(session?.opts.stt), ...extra });
 }
 
 function setState(text) { $('state').textContent = text; }
+/** Coach's state on the page, in the HUD's full-width line and in the tab's title. */
+function setListen(state, text) {
+  listen = { state, text };
+  setState(text);
+  health();
+}
 
 // ---- Coach: the turn logic and the answer lanes, once there is an Anthropic key
 /** The key in box `id` for `provider`, or the local stand-in's when the box is empty on ?mock=1; ''
@@ -261,18 +273,26 @@ function needKeyFirst({ room = false } = {}) {
   return false;
 }
 
-async function begin(getStreams, label, { room = false } = {}) {
+/** Start a session. getStreams resolves to {other, me, after}: after, a sentence for once it listens.
+ *  startText: what the page and the HUD say while the browser asks what to share; endText: what they
+ *  say if the other side's audio ends (sharing stopped, the microphone taken away). */
+async function begin(getStreams, label, { room = false, startText = 'Starting…', endText = '' } = {}) {
   if (needKeyFirst({ room })) return;
   await stop();
   const c = ensureCoach();
-  session = new ListenSession(sessionOptions({ room }));
+  const s = session = new ListenSession(sessionOptions({ room }));
+  setListen('starting', startText);
   try {
     await session.init();
     c?.useClock(session.clock); // the turn timing runs on the audio clock
     if (!c) bus.emit('note', { text: 'No Anthropic key yet: transcribing only. Paste your key to get cues.' });
     const streams = await getStreams(session.pipeline.ctx);
+    if (session !== s) { [streams.other, streams.me].forEach(m => m?.getTracks().forEach(t => t.stop())); return; } // stopped meanwhile
+    setListen('starting', 'Connecting to the speech service…');
     await session.start(streams);
-    setState(`Listening to ${label}.`);
+    if (session !== s) return; // stopped while it connected: stop() has said so already
+    if (endText) streams.other.getAudioTracks()[0]?.addEventListener('ended', () => { if (session === s) stop({ error: endText }); }, { once: true });
+    setListen('listening', `Listening to ${label}.${streams.after ? ' ' + streams.after : ''}`);
     if (room) {
       bus.emit('note', { text: 'Listening in the room: every voice counts as the other side until you tap "That was me" after one of your own lines.' });
       await keepAwake(true);
@@ -282,29 +302,45 @@ async function begin(getStreams, label, { room = false } = {}) {
     health();
   } catch (e) {
     bus.emit('status', e.message || String(e));
-    setState(`Not listening: ${e.message || e}`);
-    await stop();
+    if (session === s) await stop({ error: e.message || String(e) });
   }
 }
 
-async function micStream() {
+/** My microphone, if "my microphone" is ticked. The browser asks for it on Coach's tab, and waits
+ *  there: the page and the HUD say so first, so the question is never missed on a hidden tab. */
+async function micStream(permission) {
   if (!$('useMic').checked) return null;
+  if (permission === 'prompt' || permission === 'unknown') {
+    setListen('asking', 'The browser is asking to use your microphone, on Coach\'s tab: allow it there to start.');
+    bus.emit('status', 'Allow the microphone on Coach\'s tab');
+  }
   try { return (await captureMic()).stream; }
   catch (e) { bus.emit('note', { text: `Microphone not available (${e.name}): cues will not know when you answer.` }); return null; }
 }
 
-$('shareTab').addEventListener('click', () => begin(async () => {
-  const other = await captureOtherSide({ screen: false });
-  return { other: other.stream, me: await micStream() };
-}, 'the shared tab'));
+/** Share a tab (or a screen) and add my microphone. The microphone's permission is read first: if
+ *  the browser will ask for it, Coach's tab stays in front for the question (see focusAfterShare). */
+async function shareStreams(screen) {
+  const micWanted = $('useMic').checked;
+  const micPermission = micWanted ? await micPermissionState() : 'unknown';
+  const other = await captureOtherSide({ screen, micWanted, micPermission });
+  const me = await micStream(micPermission);
+  const stayed = other.focus === 'focus-capturing-application';
+  return { other: other.stream, me, after: stayed ? 'Switch to the call whenever you like.' : '' };
+}
 
-$('shareScreen').addEventListener('click', () => begin(async () => {
-  const other = await captureOtherSide({ screen: true });
-  return { other: other.stream, me: await micStream() };
-}, 'the screen\'s system audio'));
+$('shareTab').addEventListener('click', () => begin(() => shareStreams(false), 'the shared tab', {
+  startText: 'Choose the call\'s tab in the browser\'s window, with its audio on.',
+  endText: 'sharing ended. Share the call\'s tab again to keep listening.' }));
+
+$('shareScreen').addEventListener('click', () => begin(() => shareStreams(true), 'the screen\'s system audio', {
+  startText: 'Choose the screen in the browser\'s window, with "Share system audio" on.',
+  endText: 'sharing ended. Share the screen again to keep listening.' }));
 
 // Room mode: one microphone (a phone on the table, a speakerphone) hears everyone.
-$('listenRoom').addEventListener('click', () => begin(async () => ({ other: (await captureRoom()).stream, me: null }), 'the room', { room: true }));
+$('listenRoom').addEventListener('click', () => begin(async () => ({ other: (await captureRoom()).stream, me: null }), 'the room', {
+  room: true, startText: 'Starting the microphone (the browser may ask to use it).',
+  endText: 'the browser ended the microphone. Start listening in the room again.' }));
 if (!navigator.mediaDevices?.getDisplayMedia) { // phones, and browsers that can't share: only the room
   $('shareTab').hidden = true; $('shareScreen').hidden = true; $('shareNote').hidden = false;
 }
@@ -353,7 +389,8 @@ function startReplay(sources, label, { room = false } = {}) {
   }, label, { room });
 }
 
-async function stop() {
+/** Stop listening. error: why it stopped by itself, kept on the page and in the HUD until the next start. */
+async function stop({ error = '' } = {}) {
   const s = session;
   session = null;
   replay?.stop(); replay = null;
@@ -362,10 +399,11 @@ async function stop() {
   keepAwake(false);
   coach?.useClock(null);
   $('pauseBtn').disabled = true; $('stopBtn').disabled = true; $('pauseBtn').textContent = 'Pause';
-  setState('Not listening.');
-  health();
+  setListen(error ? 'error' : 'idle', error ? `Not listening: ${error}` : 'Not listening.');
 }
 $('stopBtn').addEventListener('click', () => stop());
+// The speech service is gone for good (the session gave up reconnecting): stop, and say why.
+bus.on(m => { if (m.kind === 'lost' && session?.running) stop({ error: m.payload.text }); });
 
 async function togglePause() {
   if (!session?.running) return;

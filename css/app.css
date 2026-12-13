@@ -28,3 +28,6 @@ button:disabled { opacity:.45; cursor:default; }
 .withNote { display:inline-flex; flex-direction:column; gap:2px; }
 .pad { padding:0 16px; }
 .gap { margin-top:8px; }
+.steps { margin:12px 0; padding-left:40px; }
+.steps li { margin:8px 0; }
+.report { margin:12px 16px; padding:10px 12px; background:#161a1f; border-radius:8px; white-space:pre-wrap; font-size:12.5px; max-width:900px; }
