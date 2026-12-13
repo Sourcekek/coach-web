@@ -15,10 +15,23 @@ html.hud-window .hud { height:100%; }
             border-bottom:1px solid var(--line); white-space:nowrap; min-width:0; flex-wrap:nowrap; }
 .hud.overlay .bar { padding:3px 10px; border:0; gap:8px; }
 .hud .meter { display:inline-flex; align-items:center; gap:5px; }
-.hud .meter i { width:44px; height:6px; border-radius:3px; background:#29303a; overflow:hidden; display:inline-block; }
+.hud .meter i { position:relative; width:44px; height:6px; border-radius:3px; background:#29303a; overflow:hidden; display:inline-block; }
 .hud .meter i b { display:block; height:100%; width:0; background:var(--ok); transition:width .12s linear; }
+.hud .meter.voice i b { background:var(--accent); }
 .hud .meter.off i b { background:var(--bad); width:100% !important; }
 .hud .meter.silent { opacity:.55; }
+/* the line where sound starts counting as a voice */
+.hud .tick { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:rgba(255,255,255,.6); }
+.hud .tick[hidden], .hud .off .tick { display:none; }
+.hud .roomLevel { display:flex; align-items:center; gap:10px; padding:6px 14px 2px; font-size:calc(12.5px * var(--scale)); color:var(--dim); }
+.hud .roomLevel[hidden], .hud.overlay .roomLevel { display:none; }
+.hud .roomLevel i { flex:1; min-width:80px; position:relative; height:12px; border-radius:6px; background:#29303a; overflow:hidden; display:block; }
+.hud .roomLevel i b { display:block; height:100%; width:0; background:var(--ok); transition:width .12s linear; }
+.hud .roomLevel .what { min-width:7.5em; }
+.hud .roomLevel.voice i b { background:var(--accent); }
+.hud .roomLevel.voice .what { color:var(--accent); }
+.hud .roomLevel.off i b { background:var(--bad); width:100% !important; }
+.hud .roomLevel.off .what { color:var(--bad); }
 .hud .pill { padding:1px 8px; border-radius:10px; background:#232a33; color:var(--ink); }
 .hud .pill.none { background:#4a1c1c; color:var(--bad); }
 .hud .status { margin-left:auto; overflow:hidden; text-overflow:ellipsis; min-width:0; }
@@ -35,7 +48,7 @@ html.hud-window .hud { height:100%; }
                      font-size:calc(13px * var(--scale)); font-weight:600; }
 .hud.overlay .pausedBanner { margin:2px 10px 4px; }
 .hud.paused main { opacity:.35; }
-.hud.paused .meter i b { width:0 !important; }
+.hud.paused .meter i b, .hud.paused .roomLevel i b { width:0 !important; }
 
 .hud .ticker { padding:2px 14px 4px; font-size:calc(13px * var(--scale)); color:var(--dim); white-space:nowrap; overflow:hidden;
                text-overflow:ellipsis; min-height:1.5em; }

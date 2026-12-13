@@ -3,6 +3,7 @@
 // tests both drive this.
 import { AudioPipeline, AudioClock, OTHER, ME } from './audio/pipeline.js';
 import { SilenceWatchdog } from './audio/capture.js';
+import { level01 } from './audio/dsp.js';
 import { DeepgramAdapter } from './stt/deepgram.js';
 import { WebSpeechAdapter } from './stt/webspeech.js';
 import { Listener } from './coach/listener.js';
@@ -53,11 +54,11 @@ export class ListenSession {
     this.pipeline.on('level', m => {
       this.watchdog.level(m);
       const live = ch => !!this.tracks[ch] && this.tracks[ch].readyState === 'live';
-      this.bus.emit('level', {
-        // speaking and voiceAt (audio-clock seconds) are for the turn logic: Coach's speaking / voice_t
-        system: this.tracks[OTHER] ? { level: m.level[0], ok: live(OTHER), signal: m.heard[0], speaking: m.speaking[0], voiceAt: m.voiceAt[0] } : null,
-        mic: this.tracks[ME] ? { level: m.level[1], ok: live(ME), signal: m.heard[1], speaking: m.speaking[1], voiceAt: m.voiceAt[1] } : null,
-      });
+      // speaking and voiceAt (audio-clock seconds) are for the turn logic: Coach's speaking / voice_t.
+      // threshold: where the voice detection starts counting sound as a voice, on the meter's scale.
+      const side = ch => ({ level: m.level[ch], ok: live(ch), signal: m.heard[ch], speaking: m.speaking[ch], voiceAt: m.voiceAt[ch],
+                            threshold: level01(m.threshold[ch]) });
+      this.bus.emit('level', { system: this.tracks[OTHER] ? side(OTHER) : null, mic: this.tracks[ME] ? side(ME) : null });
     });
     return this;
   }

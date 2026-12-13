@@ -10,6 +10,17 @@ const PLACEHOLDER = {
   deep: 'A fuller answer, the numbers, and a question to ask back.',
 };
 const DEEP_LABELS = /^(\s*)(ANSWER|WHY|NUMBERS|EDGE|ASK|SOURCE|FIX|DETAILS|CONTEXT|CHECK):/;
+const ROOM_TEXT = { off: 'the microphone stopped', none: 'no sound yet', voice: 'voice', quiet: 'quiet' };
+
+/** What a level meter shows for one input (a side of the 'level' message: {level, ok, signal,
+ *  speaking, threshold}): the bar's width and the voice line's place, in percent (no line when the
+ *  threshold isn't known), and a state: off (the input stopped), none (no sound at all yet), voice
+ *  (heard as speech now) or quiet. */
+export function levelView(v) {
+  const pct = x => Math.round(Math.max(0, Math.min(1, Number(x) || 0)) * 100);
+  const state = !v.ok ? 'off' : !v.signal ? 'none' : v.speaking ? 'voice' : 'quiet';
+  return { width: pct(v.level), tick: typeof v.threshold === 'number' && Number.isFinite(v.threshold) ? pct(v.threshold) : null, state };
+}
 
 export function createHud(doc, { overlay = false, controller = {} } = {}) {
   const el = (tag, props = {}, ...kids) => {
@@ -24,9 +35,10 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
     return n;
   };
   const meter = (title, label) => {
-    const b = el('b'), t = doc.createTextNode(label + ' ');
-    const m = el('span', { class: 'meter', title }, t, el('i', {}, b)); m.bar = b; m.label = t; return m;
+    const b = el('b'), tick = el('span', { class: 'tick', hidden: true }), t = doc.createTextNode(label + ' ');
+    const m = el('span', { class: 'meter', title }, t, el('i', {}, b, tick)); m.bar = b; m.tick = tick; m.label = t; return m;
   };
+  const showTick = (node, at) => { node.hidden = at === null; if (at !== null) node.style.left = at + '%'; };
 
   const mSys = meter('Call audio (the other side)', 'call');
   const mMic = meter('Your microphone', 'you');
@@ -37,6 +49,12 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
   const mineBtn = el('button', { type: 'button', class: 'pausebtn mine', hidden: true, text: '🙋 That was me',
     title: 'Room mode: the latest line was you. Lines in that voice are yours from now on, and earlier ones too (M). Tap again if it wasn\'t.' });
   const status = el('span', { class: 'status', text: 'not listening' });
+  // Room mode, on the page: the room microphone's level across the screen, with the line where sound
+  // starts counting as a voice, so a far voice that stays under it shows.
+  const roomBar = el('b'), roomTick = el('span', { class: 'tick', hidden: true }), roomWhat = el('span', { class: 'what' });
+  const roomLevel = el('div', { class: 'roomLevel', hidden: true,
+    title: 'The room microphone\'s level. The line marks where Coach starts counting sound as a voice: a voice that stays under the line isn\'t heard as speech.' },
+    el('span', { class: 'lbl', text: 'Room microphone' }), el('i', {}, roomBar, roomTick), roomWhat);
   const cost = el('span', { class: 'cost', title: 'What this call has cost so far (an estimate from list prices)' });
   const pausedSince = el('span');
   const pausedBanner = el('div', { class: 'pausedBanner', hidden: true }, '⏸ Paused', pausedSince, ': not listening, nothing is sent. Press P or Resume to continue.');
@@ -52,7 +70,7 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
   const form = el('form', { autocomplete: 'off' }, input, btn('deep', 'Full', 'D'), btn('search', 'Web-checked', 'S'), btn('again', 'Again', 'A'), btn('clear', 'Clear', 'C'));
   const root = el('div', { class: 'hud' + (overlay ? ' overlay' : '') },
     el('div', { class: 'bar' }, mSys, mMic, el('span', {}, 'cue ', pFast), el('span', {}, 'full ', pDeep), pauseBtn, audioBtn, mineBtn, status, cost),
-    pausedBanner, ticker,
+    roomLevel, pausedBanner, ticker,
     el('main', {},
       el('section', { class: 'card' }, el('h2', {}, el('span', { text: 'Cue' }), cueMeta), cueQ, cue),
       el('section', { class: 'card' }, el('h2', {}, deepTitle, deepMeta), deep)),
@@ -166,6 +184,7 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
     mSys.label.textContent = room ? 'room ' : 'call ';
     mSys.title = meterTitle();
     audioBtn.hidden = room; // one microphone hears everyone: there is no call audio to keep apart from it
+    roomLevel.hidden = !room;
     showMine();
   }
   function levels(p) {
@@ -173,9 +192,19 @@ export function createHud(doc, { overlay = false, controller = {} } = {}) {
       const v = p[k];
       if (!v) { m.style.display = 'none'; continue; }
       m.style.display = '';
-      m.bar.style.width = Math.round(v.level * 100) + '%';
-      m.classList.toggle('off', !v.ok);
-      m.classList.toggle('silent', !v.signal);
+      const view = levelView(v);
+      m.bar.style.width = view.width + '%';
+      showTick(m.tick, view.tick);
+      m.classList.toggle('off', view.state === 'off');
+      m.classList.toggle('silent', view.state === 'none');
+      m.classList.toggle('voice', view.state === 'voice');
+    }
+    if (room && p.system) {
+      const view = levelView(p.system);
+      roomBar.style.width = view.width + '%';
+      showTick(roomTick, view.tick);
+      roomWhat.textContent = ROOM_TEXT[view.state];
+      roomLevel.className = 'roomLevel ' + view.state;
     }
   }
   function applyPause(p) {

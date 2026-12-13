@@ -4,7 +4,7 @@
 // published policy would block any other host anyway.
 import { DEEPGRAM_URL } from './stt/deepgram.js';
 
-export const BUILD = 'd3fc691dcaeb';
+export const BUILD = '8ffb1d69e497';
 export const ANTHROPIC_URL = 'https://api.anthropic.com';
 export const DEV_HOST = ['127.0.0.1', 'localhost'].includes(globalThis.location?.hostname);
 export const MOCK = DEV_HOST && new URLSearchParams(globalThis.location?.search || '').get('mock') === '1';
